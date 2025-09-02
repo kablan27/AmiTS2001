@@ -1,0 +1,440 @@
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+    output = "/home/ubuntu/amits2001_app/app/node_modules/.prisma/client"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+model User {
+  id                            String                  @id @default(cuid())
+  email                         String                  @unique
+  password                      String
+  firstName                     String
+  lastName                      String
+  phone                         String?
+  role                          UserRole                @default(MEMBER)
+  memberStatus                  MemberStatus?
+  memberNumber                  String?                 @unique
+  graduationYear                String?                 @default("2001")
+  isValidMember                 Boolean                 @default(false)
+  isSystemAdmin                 Boolean                 @default(false)
+  isActiveMember                Boolean                 @default(false)
+  activeMemberSince             DateTime?
+  lastActiveStatusCheck         DateTime?
+  probationEndDate              DateTime?
+  lastParticipationDate         DateTime?
+  activeMemberManualOverride    Boolean                 @default(false)
+  activeMemberNotes             String?
+  lastQuarterlyCotisationPaid   DateTime?
+  lastExceptionalCotisationPaid DateTime?
+  cotisationDelay               Int                     @default(0)
+  isEligibleForSupport          Boolean                 @default(false)
+  address                       String?
+  city                          String?
+  country                       String?                 @default("Côte d'Ivoire")
+  profession                    String?
+  company                       String?
+  registrationNumber            String?
+  notes                         String?
+  joinDate                      DateTime                @default(now())
+  lastLogin                     DateTime?
+  emailVerified                 DateTime?
+  createdAt                     DateTime                @default(now())
+  updatedAt                     DateTime                @updatedAt
+  accounts                      Account[]
+  aidApplications               AidApplication[]        @relation("AidApplicationApplicant")
+  reviewedApplications          AidApplication[]        @relation("AidApplicationReviewer")
+  createdAidPrograms            AidProgram[]            @relation("AidProgramCreator")
+  sentAids                      Aid[]                   @relation("AidSender")
+  receivedAids                  Aid[]                   @relation("AidReceiver")
+  documents                     Document[]
+  participations                MemberParticipation[]
+  generatedReports              Report[]                @relation("ReportGenerator")
+  sessions                      Session[]
+  transactionAttachments        TransactionAttachment[] @relation("TransactionAttachments")
+  transactions                  Transaction[]
+
+  @@map("users")
+}
+
+model Transaction {
+  id               String                  @id @default(cuid())
+  type             TransactionType
+  status           TransactionStatus       @default(PENDING)
+  amount           Float
+  description      String?
+  reference        String                  @unique @default(uuid())
+  paymentMethod    String?
+  paymentReference String?
+  fiscalYear       String
+  quarter          String?
+  userId           String?
+  transactionDate  DateTime                @default(now())
+  dueDate          DateTime?
+  paidDate         DateTime?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  receipt          Receipt?
+  attachments      TransactionAttachment[]
+  user             User?                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("transactions")
+}
+
+model Receipt {
+  id            String      @id @default(cuid())
+  receiptNumber String      @unique @default(uuid())
+  pdfUrl        String?
+  issueDate     DateTime    @default(now())
+  transactionId String      @unique
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@map("receipts")
+}
+
+model TransactionAttachment {
+  id            String      @id @default(cuid())
+  fileName      String
+  originalName  String?
+  fileSize      Int
+  fileType      String
+  filePath      String
+  transactionId String
+  uploadedById  String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  uploadedBy    User        @relation("TransactionAttachments", fields: [uploadedById], references: [id])
+
+  @@map("transaction_attachments")
+}
+
+model Document {
+  id           String       @id @default(cuid())
+  title        String
+  description  String?
+  type         DocumentType
+  fileUrl      String
+  fileName     String
+  fileSize     Int?
+  category     String?
+  tags         String[]
+  eventDate    DateTime?
+  uploadedById String
+  isPublic     Boolean      @default(false)
+  allowedRoles UserRole[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
+
+  @@map("documents")
+}
+
+model Event {
+  id                   Int                   @id @default(autoincrement())
+  title                String
+  description          String
+  longDescription      String?
+  type                 EventType
+  status               EventStatus           @default(UPCOMING)
+  date                 DateTime
+  endDate              DateTime?
+  location             String
+  address              String
+  organizer            String
+  organizerContact     String?
+  createdBy            String
+  maxParticipants      Int?
+  registrationRequired Boolean               @default(false)
+  registrationDeadline DateTime?
+  price                Float                 @default(0)
+  agenda               String[]              @default([])
+  requirements         String[]              @default([])
+  createdDate          DateTime              @default(now())
+  updatedDate          DateTime              @updatedAt
+  aids                 Aid[]
+  participations       MemberParticipation[]
+
+  @@map("events")
+}
+
+model Aid {
+  id           String    @id @default(cuid())
+  type         String
+  amount       Float
+  description  String?
+  isAutomatic  Boolean   @default(false)
+  recipientId  String
+  approverId   String
+  eventId      Int?
+  isApproved   Boolean   @default(false)
+  isPaid       Boolean   @default(false)
+  approvedDate DateTime?
+  paidDate     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  approver     User      @relation("AidSender", fields: [approverId], references: [id])
+  event        Event?    @relation(fields: [eventId], references: [id])
+  recipient    User      @relation("AidReceiver", fields: [recipientId], references: [id])
+
+  @@map("aids")
+}
+
+model AidProgram {
+  id               String           @id @default(cuid())
+  title            String
+  description      String
+  category         String
+  status           AidProgramStatus @default(ACTIVE)
+  targetAmount     Float
+  currentAmount    Float            @default(0)
+  maxBeneficiaries Int?
+  startDate        DateTime
+  endDate          DateTime
+  organizer        String
+  criteria         String[]         @default([])
+  createdBy        String
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  applications     AidApplication[]
+  creator          User             @relation("AidProgramCreator", fields: [createdBy], references: [id])
+
+  @@map("aid_programs")
+}
+
+model AidApplication {
+  id              String            @id @default(cuid())
+  status          ApplicationStatus @default(PENDING)
+  requestedAmount Float?
+  justification   String
+  supportingDocs  String[]          @default([])
+  decision        String?
+  decisionDate    DateTime?
+  approvedAmount  Float?
+  disbursedAmount Float?
+  disbursedDate   DateTime?
+  applicantId     String
+  programId       String
+  reviewedById    String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  applicant       User              @relation("AidApplicationApplicant", fields: [applicantId], references: [id])
+  program         AidProgram        @relation(fields: [programId], references: [id], onDelete: Cascade)
+  reviewedBy      User?             @relation("AidApplicationReviewer", fields: [reviewedById], references: [id])
+
+  @@map("aid_applications")
+}
+
+model MemberParticipation {
+  id                String   @id @default(cuid())
+  type              String
+  description       String?
+  memberId          String
+  eventId           Int?
+  participationDate DateTime @default(now())
+  isRemote          Boolean  @default(false)
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  event             Event?   @relation(fields: [eventId], references: [id])
+  member            User     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@map("member_participations")
+}
+
+model Notification {
+  id            String    @id @default(cuid())
+  type          String
+  title         String
+  message       String
+  recipientId   String?
+  recipientRole UserRole?
+  isGlobal      Boolean   @default(false)
+  isSent        Boolean   @default(false)
+  sentAt        DateTime?
+  metadata      Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("notifications")
+}
+
+model SystemSettings {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+model Report {
+  id            String       @id @default(cuid())
+  title         String
+  type          ReportType
+  period        String
+  status        ReportStatus @default(DRAFT)
+  data          Json
+  generatedById String
+  downloadCount Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  generatedBy   User         @relation("ReportGenerator", fields: [generatedById], references: [id])
+
+  @@map("reports")
+}
+
+model Account {
+  id                String   @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  email     String
+  expires   DateTime
+  createdAt DateTime @default(now())
+  used      Boolean  @default(false)
+
+  @@map("password_reset_tokens")
+}
+
+enum UserRole {
+  SYSTEM_ADMIN
+  ADMIN
+  PRESIDENT
+  TREASURER
+  SECRETARY_GENERAL
+  ORGANIZATION_SECRETARY
+  AUDITOR
+  MEMBER
+}
+
+enum MemberStatus {
+  ADHERENT
+  ACTIVE
+  HONORARY
+  FOUNDER
+  SAGE_COMMITTEE
+}
+
+enum TransactionType {
+  ADHESION_COTISATION
+  QUARTERLY_COTISATION
+  EXCEPTIONAL_COTISATION
+  DONATION
+  EXPENSE
+  FINANCIAL_AID
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum EventType {
+  MEETING
+  NETWORKING
+  TRAINING
+  SPORT
+  SOLIDARITY
+  WEDDING
+  DEATH
+  FESTIVE
+  OTHER
+}
+
+enum EventStatus {
+  UPCOMING
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum AidProgramStatus {
+  ACTIVE
+  SUSPENDED
+  COMPLETED
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum DocumentType {
+  STATUTES
+  REGULATION
+  MEETING_MINUTES
+  CONVOCATION
+  INVOICE
+  RECEIPT
+  PHOTO
+  CORRESPONDENCE
+  OTHER
+}
+
+enum ReportType {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  CUSTOM
+}
+
+enum ReportStatus {
+  DRAFT
+  IN_PROGRESS
+  PUBLISHED
+  ARCHIVED
+}
